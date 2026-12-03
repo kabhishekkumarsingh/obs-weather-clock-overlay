@@ -379,6 +379,50 @@ body.mobile-bg{background:linear-gradient(160deg,#10203f,#1d1440 60%,#0b1a33)!im
   .subpop{top:auto!important;bottom:12px!important;left:0!important;right:0!important;margin:0 auto!important;width:max-content;font-size:calc(13px * var(--scale));--from:44px}
 }
 @media (prefers-reduced-motion:reduce){.sun .rays,.clouds .c,.fog i{animation-duration:240s}}
+/* =====================================================================
+   VERTICAL FULL-SCREEN SCENE (9:16, e.g. a 1080×1920 browser source)
+   Switches on automatically when the page is taller than wide (or ?layout=vertical).
+   ===================================================================== */
+body.vertical-mode{overflow:hidden!important;height:100%!important}
+.overlay.vertical{position:fixed!important;inset:0!important;width:100vw!important;max-width:none!important;height:100vh;margin:0!important;
+  border-radius:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;display:flex;flex-direction:column;
+  --w:100vw;--chip:rgba(8,16,44,.34);--chip-hover:rgba(8,16,44,.46);--text:#fff;--dim:rgba(236,243,255,.82);
+  font-size:calc(100vw / 34 * var(--scale));text-shadow:0 1px 10px rgba(0,0,0,.22)}
+.vertical .sky{display:none}
+.vertical .fx{opacity:var(--vfxo,.85)}
+/* full sky backgrounds per weather / time of day */
+.overlay.vertical[data-sky="clear-day"]{background:linear-gradient(180deg,#2a78d6 0%,#5fb0f0 55%,#a9dcff 100%)}
+.overlay.vertical[data-sky="clear-night"]{background:linear-gradient(180deg,#040818 0%,#101646 55%,#1b2160 100%)}
+.overlay.vertical[data-sky="cloud"]{background:linear-gradient(180deg,#5a6e8c 0%,#8196b3 60%,#b4c3d6 100%)}
+.overlay.vertical.is-night[data-sky="cloud"]{background:linear-gradient(180deg,#0c1224 0%,#1d2740 60%,#2c3a58 100%)}
+.overlay.vertical[data-sky="rain"]{background:linear-gradient(180deg,#27405f 0%,#3f5f86 60%,#6385ab 100%)}
+.overlay.vertical[data-sky="storm"]{background:linear-gradient(180deg,#140f2e 0%,#2c2457 60%,#473a7d 100%)}
+.overlay.vertical[data-sky="snow"]{background:linear-gradient(180deg,#6f8fb8 0%,#a9c3df 60%,#dbe9f6 100%)}
+.overlay.vertical[data-sky="fog"]{background:linear-gradient(180deg,#6a7480 0%,#98a2ae 60%,#c2cad3 100%)}
+/* layout & bigger type (everything scales with the screen width) */
+.vertical .content{flex:1;display:flex;flex-direction:column;justify-content:space-evenly;padding:13% 6% 2%}
+.vertical .left,.vertical .right{padding:0;border:0;flex:none}
+.vertical .loc{font-size:1.45em}
+.vertical .wicon{font-size:5em}
+.vertical .temp .num{font-size:6.2em;background:none;-webkit-text-fill-color:#fff;color:#fff}
+.vertical .cond{font-size:2em}
+.vertical .sub{font-size:1.15em}
+.vertical .clock .hm{font-size:5.6em}
+.vertical .clock .sec{font-size:2.3em}
+.vertical .clock .ampm{font-size:1.35em}
+.vertical .dateline{font-size:1.45em}
+.vertical .chip{padding:.75em .9em}
+.vertical .chip .v{font-size:1.15em}
+.vertical .panel{padding:.85em 1em;min-height:9em}
+.vertical .ticker{margin:0 6%;padding:.8em 1.3em;font-size:1.2em}
+.vertical .foot{padding:.7em 6% 1.6em;font-size:.85em;text-shadow:0 1px 6px rgba(0,0,0,.6)}
+/* bigger scenery */
+.vertical .sun{zoom:1.7}
+.vertical .moon{zoom:1.5}
+.vertical .clouds .c{zoom:2}
+.vertical .skyobj{zoom:1.6}
+.vertical .grass{height:90px;-webkit-mask-size:120px 80px;mask-size:120px 80px}
+body.vertical-mode .subpop{top:3%!important;bottom:auto!important;font-size:calc(100vw / 34)!important;--from:-60px}
 </style>
 </head>
 <body>
@@ -571,6 +615,18 @@ ov.classList.add("pos-" + (POS.includes(CONFIG.position) ? CONFIG.position : "bo
 if (INT === 0) ov.classList.add("fx-off");
 if (CONFIG.cardBorder) ov.classList.add("bordered");
 document.documentElement.style.setProperty("--fxo", CONFIG.bgEffectsOpacity);
+
+/* Vertical full-screen layout: automatic when the page is much taller than wide.
+   Force with ?layout=vertical or turn off with ?layout=card */
+function applyLayout(){
+  const lp = new URLSearchParams(location.search).get("layout");
+  const v = lp === "vertical" || (lp !== "card" && innerHeight / innerWidth >= 1.4);
+  ov.classList.toggle("vertical", v);
+  document.body.classList.toggle("vertical-mode", v);
+}
+applyLayout();
+let layoutT = 0;
+addEventListener("resize", () => { clearTimeout(layoutT); layoutT = setTimeout(applyLayout, 150); });
 $("chipHum").hidden   = !CONFIG.showHumidity;
 $("chipWind").hidden  = !CONFIG.showWind;
 $("chipFeels").hidden = !CONFIG.showFeelsLike;
@@ -682,7 +738,7 @@ function compass(deg){
    ===================================================================== */
 const FX = (() => {
   const cv = $("fxCanvas"), cx = cv.getContext("2d");
-  let W = 0, H = 0, mode = "none", amt = 1, parts = [], raf = 0, lastTs = 0, interval = 33, shoot = null, flies = [], bflies = [], flocks = [], nextFlock = 0;
+  let W = 0, H = 0, mode = "none", amt = 1, parts = [], raf = 0, lastTs = 0, interval = 33, shoot = null, flies = [], bflies = [], flocks = [], nextFlock = 0, S = 1, K = 1;
 
   function size(){
     W = cv.width = ov.clientWidth; H = cv.height = ov.clientHeight;
@@ -690,7 +746,9 @@ const FX = (() => {
   }
   function build(){
     const base = mode === "stars" ? 55 : mode === "rain" ? 95 : mode === "day" ? 22 : 65;
-    const n = Math.round(base * INT * (mode === "stars" || mode === "day" ? 1 : amt));
+    S = Math.max(1, Math.min(2.2, W / 650));                       // sizes grow on big (vertical full-screen) canvases
+    K = Math.min(3.2, Math.max(1, W * H / 392000 * .8));           // …and so does the particle count
+    const n = Math.round(base * INT * K * (mode === "stars" || mode === "day" ? 1 : amt));
     parts = [];
     for (let i = 0; i < n; i++){
       parts.push({
@@ -704,18 +762,19 @@ const FX = (() => {
         g: i % 9 === 0                        // slightly glowing star
       });
     }
+    for (const p of parts){ p.l *= S; p.v *= S; p.r *= S; }
     // Fireflies (jugnu): only with the night-sky effect
     flies = [];
     if (mode === "stars"){
       const cols = [[205,255,90],[255,232,110],[170,255,130]];
-      const n = Math.round(8 * INT);
+      const n = Math.max(3, Math.round(8 * INT * K * .6));
       for (let i = 0; i < n; i++){
         flies.push({
           x: Math.random() * W, y: H * (.25 + Math.random() * .75), h: Math.random() * 6.28,
-          sp: 12 + Math.random() * 18,                       // px / second
+          sp: (12 + Math.random() * 18) * S,                 // px / second
           turn: 1.4 + Math.random() * 1.6, tf: .5 + Math.random() * .9, ph: Math.random() * 6.28,
           bl: .7 + Math.random() * .9, bp: Math.random() * 6.28,   // blink speed / phase
-          r: 1.5 + Math.random() * 1.2, c: cols[i % cols.length], tr: [], tick: 0
+          r: (1.5 + Math.random() * 1.2) * S, c: cols[i % cols.length], tr: [], tick: 0
         });
       }
     }
@@ -723,10 +782,10 @@ const FX = (() => {
     bflies = []; flocks = []; nextFlock = 1.5;
     if (mode === "day"){
       const cols = ["#ffb347", "#ff7eb6", "#ffe066", "#7fd8ff"];
-      const nb = Math.max(1, Math.round(3 * INT));
+      const nb = Math.max(1, Math.round(3 * INT * Math.sqrt(K)));
       for (let i = 0; i < nb; i++) bflies.push({
         x: Math.random() * W, y: H * (.35 + Math.random() * .6), h: Math.random() * 6.28,
-        sp: 16 + Math.random() * 16, tf: 1.5 + Math.random() * 1.5, ph: Math.random() * 6.28,
+        sp: (16 + Math.random() * 16) * S, sc: S, tf: 1.5 + Math.random() * 1.5, ph: Math.random() * 6.28,
         fs: 9 + Math.random() * 4, c: cols[i % cols.length]
       });
     }
@@ -735,7 +794,7 @@ const FX = (() => {
   function step(dt, ts){
     cx.clearRect(0, 0, W, H);
     if (mode === "rain"){
-      cx.strokeStyle = "rgba(170,205,255,.55)"; cx.lineWidth = 1.3; cx.beginPath();
+      cx.strokeStyle = "rgba(170,205,255,.55)"; cx.lineWidth = 1.3 * S; cx.beginPath();
       for (const p of parts){
         p.y += p.v * dt; p.x -= p.v * .12 * dt;
         if (p.y > H){ p.y = -20; p.x = Math.random() * (W + 60); }
@@ -769,7 +828,7 @@ const FX = (() => {
         }
         b.x += Math.cos(b.h) * b.sp * dt; b.y += Math.sin(b.h) * b.sp * dt + Math.sin(ts / 300 + b.ph) * 6 * dt;
         const ww = 1 + Math.abs(Math.sin(ts / 1000 * b.fs + b.ph)) * 4.5;
-        cx.save(); cx.translate(b.x, b.y); cx.rotate(b.h + 1.5708);
+        cx.save(); cx.translate(b.x, b.y); cx.rotate(b.h + 1.5708); cx.scale(b.sc, b.sc);
         cx.globalAlpha = .92; cx.fillStyle = b.c;
         wing(-ww * .8, -1.5, ww, 3.8, -.3); wing(ww * .8, -1.5, ww, 3.8, .3);
         wing(-ww * .6, 2.5, ww * .7, 2.6, .3); wing(ww * .6, 2.5, ww * .7, 2.6, -.3);
@@ -780,8 +839,8 @@ const FX = (() => {
       nextFlock -= dt;
       if (nextFlock <= 0){
         const dir = Math.random() < .5 ? 1 : -1;
-        flocks.push({ x: dir > 0 ? -30 : W + 30, y: H * (.1 + Math.random() * .3), dir, sp: 40 + Math.random() * 25,
-                      n: 3 + Math.floor(Math.random() * 3), ph: Math.random() * 6.28, s: 5 + Math.random() * 3 });
+        flocks.push({ x: dir > 0 ? -30 : W + 30, y: H * (.1 + Math.random() * .3), dir, sp: (40 + Math.random() * 25) * S, sc: S,
+                      n: 3 + Math.floor(Math.random() * 3), ph: Math.random() * 6.28, s: (5 + Math.random() * 3) * S });
         nextFlock = 14 + Math.random() * 16;
       }
       cx.strokeStyle = "rgba(255,255,255,.92)"; cx.lineWidth = 1.6; cx.lineCap = "round"; cx.globalAlpha = 1;
@@ -791,7 +850,7 @@ const FX = (() => {
         cx.beginPath();
         for (let k = 0; k < f.n; k++){
           const q = Math.ceil(k / 2), side = k % 2 ? 1 : -1;
-          const bx = f.x - f.dir * q * 15, by = yb + (k ? side * q * 8 : 0), s = f.s;
+          const bx = f.x - f.dir * q * 15 * f.sc, by = yb + (k ? side * q * 8 * f.sc : 0), s = f.s;
           const a = Math.sin(ts / 1000 * 9 + f.ph + k * .35);
           cx.moveTo(bx - s, by - a * s * .9);
           cx.quadraticCurveTo(bx - s * .4, by - s * .35 - a * s * .4, bx, by);
@@ -852,7 +911,7 @@ const FX = (() => {
       }
       cx.globalAlpha = 1;
       // occasional shooting star
-      if (!shoot && Math.random() < dt * .15) shoot = { x: W * (.3 + Math.random() * .7), y: Math.random() * H * .35, vx: -460, vy: 230, l: 0 };
+      if (!shoot && Math.random() < dt * .15) shoot = { x: W * (.3 + Math.random() * .7), y: Math.random() * H * .35, vx: -460 * S, vy: 230 * S, l: 0 };
       if (shoot){
         shoot.x += shoot.vx * dt; shoot.y += shoot.vy * dt; shoot.l += dt;
         const g = cx.createLinearGradient(shoot.x, shoot.y, shoot.x - shoot.vx * .18, shoot.y - shoot.vy * .18);
