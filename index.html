@@ -1316,6 +1316,7 @@ const NatureAudio = (() => {
     hp.type = "highpass"; hp.frequency.value = 1100; lp.type = "lowpass"; lp.frequency.value = 7500;
     rain.connect(hp); hp.connect(lp); lp.connect(G.rain); rain.start(0, 1);
     for (let i = 0; i < 7; i++) crickets.push({ f: rnd(4300, 5300), t: 0, per: rnd(0.5, 1.2), pan: rnd(-0.8, 0.8) });
+    loadSamples();
     return true;
   }
 
@@ -1389,6 +1390,37 @@ const NatureAudio = (() => {
     }
     events++;
   }
+  /* ---- real recordings (audio/*.ogg, CC BY-SA, see README). If they fail to load, the synthesised sound above is used. ---- */
+  const S = {};
+  const SRC = { birds:"audio/birds-morning.ogg", koel:"audio/koel.ogg", cric:"audio/crickets.ogg" };
+  const layers = { birds:0, koel:0, cric:[{n:0,rate:.96,pan:-.5},{n:0,rate:1,pan:.1},{n:0,rate:1.05,pan:.6}] };
+  function loadSamples(){
+    Object.keys(SRC).forEach(k => {
+      fetch(SRC[k]).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); })
+        .then(ab => new Promise((ok, no) => ctx.decodeAudioData(ab, ok, no)))
+        .then(buf => {
+          const d = buf.getChannelData(0); let sum = 0, n = 0;
+          for (let i = 0; i < d.length; i += 7){ sum += d[i] * d[i]; n++; }
+          S[k] = { buf, norm: Math.min(8, 0.12 / (Math.sqrt(sum / n) || 0.05)) };
+        }).catch(() => {});
+    });
+  }
+  // play a slice of a recording with fade in/out; returns its length in seconds
+  function play(k, t, rate, dur, xf, dest, p, v){
+    const { buf, norm } = S[k], s = ctx.createBufferSource(), e = ctx.createGain();
+    s.buffer = buf; s.playbackRate.value = rate;
+    dur = Math.min(dur, buf.duration / rate);
+    const off = Math.random() * Math.max(0, buf.duration - dur * rate), g = norm * v;
+    e.gain.setValueAtTime(0.0001, t);
+    e.gain.linearRampToValueAtTime(g, t + xf);
+    e.gain.setValueAtTime(g, t + dur - xf);
+    e.gain.linearRampToValueAtTime(0.0001, t + dur);
+    s.connect(e);
+    const pn = pan(p); if (pn){ e.connect(pn); pn.connect(dest); } else e.connect(dest);
+    s.start(t, off, dur * rate); events++;
+    return dur;
+  }
+
   function rumble(t){
     const s = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), e = ctx.createGain();
     s.buffer = bufB; lp.type = "lowpass"; lp.frequency.value = rnd(110, 230);
@@ -1403,11 +1435,25 @@ const NatureAudio = (() => {
     if (!ctx || ctx.state !== "running") return;
     const now = ctx.currentTime, ahead = now + 0.9;
     if (mode.day && mode.rain < 0.8){
-      if (nxt.bird < now) nxt.bird = now + rnd(0.1, 0.8);
-      while (nxt.bird < ahead){ phrase(nxt.bird); nxt.bird += Math.random() < .2 ? rnd(4, 8) : rnd(0.7, 3.4); }
+      if (S.birds){
+        if (layers.birds < now) layers.birds = now;
+        while (layers.birds < ahead) layers.birds += play("birds", layers.birds, 1, 40, 5, G.bird, 0, 1) - 5;
+        if (S.koel){
+          if (layers.koel < now) layers.koel = now + rnd(8, 25);
+          while (layers.koel < ahead){ play("koel", layers.koel, rnd(.95, 1.05), rnd(6, 12), .6, G.bird, rnd(-.7, .7), .55); layers.koel += rnd(35, 90); }
+        }
+      } else {
+        if (nxt.bird < now) nxt.bird = now + rnd(0.1, 0.8);
+        while (nxt.bird < ahead){ phrase(nxt.bird); nxt.bird += Math.random() < .2 ? rnd(4, 8) : rnd(0.7, 3.4); }
+      }
     }
     if (mode.night && !mode.rain){
-      for (const c of crickets){
+      if (S.cric){
+        for (const l of layers.cric){
+          if (l.n < now) l.n = now + rnd(0, 2);
+          while (l.n < ahead) l.n += play("cric", l.n, l.rate, 9, 1.6, G.cric, l.pan, .8) - 1.6;
+        }
+      } else for (const c of crickets){
         if (c.t < now) c.t = now + rnd(0, c.per);
         while (c.t < ahead){ chirp(c, c.t); c.t += c.per * rnd(0.8, 1.25); }
       }
@@ -1457,7 +1503,7 @@ const NatureAudio = (() => {
       levels(); tick();
     },
     init,
-    info: () => ({ enabled, state: ctx && ctx.state, events, mode:{ ...mode } })
+    info: () => ({ enabled, state: ctx && ctx.state, events, samples:Object.keys(S), mode:{ ...mode } })
   };
 })();
 window.NatureAudio = NatureAudio;

@@ -40,3 +40,11 @@ Synthesised live with Web Audio (no audio files): birds by day, crickets (jhingu
 - In OBS Browser source tick **Control audio via OBS** so the sound reaches your stream.
 - Turn off with `natureSound: false` in CONFIG or `?sound=0`; volume `soundVolume` or `?vol=0.4`.
 - In a normal browser, click once on the page (or the "Tap for nature sound" button) to start audio.
+
+### Sound credits (CC BY-SA — paste into your YouTube description)
+Real recordings from Wikimedia Commons, used under Creative Commons Attribution-ShareAlike:
+- "Birdsong morning 01" by Matutinho — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Birdsong_morning_01.ogg
+- "Asian Koel warbles" by Jappalang — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Asian_Koel_warbles.ogg
+- "Field cricket Gryllus pennsylvanicus" by Thatcher — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Field_cricket_Gryllus_pennsylvanicus.ogg
+
+The files are in `audio/`. They are cut into slices, cross-faded and layered at slightly different speeds so the loop does not feel repetitive. If they fail to load, a synthesised sound is used instead.
