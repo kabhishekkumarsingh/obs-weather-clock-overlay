@@ -1308,14 +1308,14 @@ const NatureAudio = (() => {
     bufW = noise(false); bufB = noise(true);
     // breeze: brown noise, low-passed, slowly swelling
     const wind = loop(bufB), wl = ctx.createBiquadFilter(), wm = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain();
-    wl.type = "lowpass"; wl.frequency.value = 420; wm.gain.value = 0.65;
+    wl.type = "lowpass"; wl.frequency.value = 300; wm.gain.value = 0.65;
     lfo.frequency.value = 0.08; lg.gain.value = 0.3; lfo.connect(lg); lg.connect(wm.gain);
     wind.connect(wl); wl.connect(wm); wm.connect(G.wind); wind.start(); lfo.start();
     // rain: white noise, band-limited
     const rain = loop(bufW), hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter();
     hp.type = "highpass"; hp.frequency.value = 1100; lp.type = "lowpass"; lp.frequency.value = 7500;
     rain.connect(hp); hp.connect(lp); lp.connect(G.rain); rain.start(0, 1);
-    for (let i = 0; i < 7; i++) crickets.push({ f: rnd(4300, 5300), t: 0, per: rnd(0.55, 0.95), pan: rnd(-0.8, 0.8) });
+    for (let i = 0; i < 7; i++) crickets.push({ f: rnd(4300, 5300), t: 0, per: rnd(0.5, 1.2), pan: rnd(-0.8, 0.8) });
     return true;
   }
 
@@ -1337,29 +1337,55 @@ const NatureAudio = (() => {
     o.start(t); o2.start(t); o.stop(t + dur + 0.02); o2.stop(t + dur + 0.02);
     events++;
   }
+  // a few individual birds, each with its own voice (pitch) and place in the stereo field
+  const birds = Array.from({length:5}, () => ({ f: rnd(2200, 4300), pan: rnd(-0.85, 0.85) }));
+  let lastKind = -1, vm = 1;
+  const kinds = [
+    // 0 tweet-tweet
+    (t, b) => { const n = 2 + (Math.random()*4|0), gap = rnd(0.09,0.18), up = Math.random() < .5;
+      for (let i=0;i<n;i++) note(t+i*gap, b.f, b.f*(up?rnd(1.1,1.4):rnd(.7,.9)), rnd(.06,.1), rnd(.16,.28)*vm, b.pan, G.bird); },
+    // 1 slow whistle with 2–3 slides
+    (t, b) => { let f = b.f*.7, tt = t; const n = 2 + (Math.random()*2|0);
+      for (let i=0;i<n;i++){ const to = f*rnd(.75,1.35), d = rnd(.15,.34); note(tt, f, to, d, rnd(.2,.3)*vm, b.pan, G.bird); tt += d + rnd(.02,.08); f = to; } },
+    // 2 fast trill
+    (t, b) => { const n = 7 + (Math.random()*8|0), st = rnd(.03,.05), r = rnd(1.08,1.2);
+      for (let i=0;i<n;i++) note(t+i*st, b.f*(i%2?r:1), b.f*(i%2?1:r), st*.85, rnd(.12,.18)*vm, b.pan, G.bird); },
+    // 3 koel: rising "ku-oo" calls, each higher
+    (t, b) => { const n = 4 + (Math.random()*4|0); let f = rnd(850,1000);
+      for (let i=0;i<n;i++){ const s = t+i*rnd(.36,.42); note(s, f, f*1.18, .3, .3*vm, b.pan*.5, G.bird); f *= rnd(1.07,1.12); } },
+    // 4 dove: "ku-ku-kooo"
+    (t, b) => { const f = rnd(470,620);
+      note(t, f, f*.97, .13, .3*vm, b.pan*.6, G.bird); note(t+.19, f, f*.97, .13, .3*vm, b.pan*.6, G.bird);
+      note(t+.4, f*1.06, f*.88, .55, .34*vm, b.pan*.6, G.bird); },
+    // 5 sparrow-like irregular chips
+    (t, b) => { const n = 4 + (Math.random()*6|0); let tt = t;
+      for (let i=0;i<n;i++){ const f = rnd(3000,4800); note(tt, f, f*rnd(.85,1.2), rnd(.03,.06), rnd(.14,.24)*vm, b.pan, G.bird); tt += rnd(.05,.2); } }
+  ];
+  const weights = [3, 2.5, 2, 0.8, 0.8, 2.5];
   function phrase(t){
-    const p = rnd(-0.85, 0.85), kind = Math.random(), f0 = rnd(2300, 4300), d = G.bird;
-    if (kind < 0.4){                                   // "tweet-tweet-tweet"
-      const n = 2 + (Math.random() * 4 | 0), gap = rnd(0.1, 0.17);
-      for (let i = 0; i < n; i++) note(t + i * gap, f0, f0 * rnd(1.15, 1.45), 0.08, rnd(0.18, 0.3), p, d);
-    } else if (kind < 0.7){                            // rising whistle with a dip
-      note(t, f0 * 0.65, f0 * 0.95, 0.28, 0.26, p, d);
-      note(t + 0.3, f0 * 0.95, f0 * 0.7, 0.22, 0.22, p, d);
-    } else {                                           // fast trill
-      const n = 8 + (Math.random() * 7 | 0);
-      for (let i = 0; i < n; i++) note(t + i * 0.042, f0 * (i % 2 ? 1.12 : 1), f0 * (i % 2 ? 1 : 1.12), 0.035, 0.16, p, d);
-    }
+    let k, tries = 0;
+    do {
+      let r = Math.random() * weights.reduce((x,y) => x+y, 0);
+      for (k = 0; k < weights.length && (r -= weights[k]) > 0; k++);
+      k = Math.min(k, weights.length - 1);
+    } while (k === lastKind && ++tries < 5);
+    lastKind = k; vm = rnd(.6, 1.1);
+    const b = birds[Math.random()*birds.length|0];
+    b.f = Math.min(4600, Math.max(2000, b.f * rnd(.93, 1.07)));   // each bird's pitch drifts a little
+    kinds[k](t, b);
+    if (Math.random() < .22) kinds[(k + 1 + (Math.random()*3|0)) % 3](t + rnd(.9, 1.6), birds[Math.random()*birds.length|0]);   // an answering bird
   }
   function chirp(c, t){
-    const n = 3 + (Math.random() * 3 | 0), pn = pan(c.pan);
+    if (Math.random() < .25) return;                      // not every cricket chirps every time
+    const n = 3 + (Math.random() * 4 | 0), sp = rnd(.035, .06), f = c.f * rnd(.97, 1.03), v = rnd(.09, .17), pn = pan(c.pan);
     for (let i = 0; i < n; i++){
-      const s = t + i * 0.045, o = ctx.createOscillator(), e = ctx.createGain();
-      o.type = "sine"; o.frequency.value = c.f;
+      const s = t + i * sp, o = ctx.createOscillator(), e = ctx.createGain();
+      o.type = "sine"; o.frequency.value = f;
       e.gain.setValueAtTime(0.0001, s);
-      e.gain.linearRampToValueAtTime(0.16, s + 0.006);
-      e.gain.linearRampToValueAtTime(0.0001, s + 0.024);
+      e.gain.linearRampToValueAtTime(v, s + 0.006);
+      e.gain.linearRampToValueAtTime(0.0001, s + 0.026);
       o.connect(e); if (pn){ e.connect(pn); pn.connect(G.cric); } else e.connect(G.cric);
-      o.start(s); o.stop(s + 0.03);
+      o.start(s); o.stop(s + 0.032);
     }
     events++;
   }
@@ -1378,12 +1404,12 @@ const NatureAudio = (() => {
     const now = ctx.currentTime, ahead = now + 0.9;
     if (mode.day && mode.rain < 0.8){
       if (nxt.bird < now) nxt.bird = now + rnd(0.1, 0.8);
-      while (nxt.bird < ahead){ phrase(nxt.bird); nxt.bird += rnd(0.5, 2.8); }
+      while (nxt.bird < ahead){ phrase(nxt.bird); nxt.bird += Math.random() < .2 ? rnd(4, 8) : rnd(0.7, 3.4); }
     }
     if (mode.night && !mode.rain){
       for (const c of crickets){
         if (c.t < now) c.t = now + rnd(0, c.per);
-        while (c.t < ahead){ chirp(c, c.t); c.t += c.per * rnd(0.9, 1.1); }
+        while (c.t < ahead){ chirp(c, c.t); c.t += c.per * rnd(0.8, 1.25); }
       }
     }
     if (mode.thunder){
@@ -1397,7 +1423,7 @@ const NatureAudio = (() => {
     const T = (n, v) => G[n].gain.setTargetAtTime(v, ctx.currentTime, 1.6);
     T("bird", mode.day ? Math.max(0.15, 0.9 - mode.rain * 0.8) : 0);
     T("cric", mode.night && !mode.rain ? 0.7 : 0);
-    T("wind", mode.day ? 0.35 : 0.28);
+    T("wind", mode.day ? 0.07 : 0.05);
     T("rain", mode.rain ? Math.min(1, 0.3 + mode.rain * 0.25) * 0.7 : 0);
     T("thun", mode.thunder ? 1 : 0);
   }
