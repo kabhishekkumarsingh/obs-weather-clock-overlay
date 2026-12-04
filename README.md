@@ -48,3 +48,6 @@ Real recordings from Wikimedia Commons, used under Creative Commons Attribution-
 - "Field cricket Gryllus pennsylvanicus" by Thatcher — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Field_cricket_Gryllus_pennsylvanicus.ogg
 
 The files are in `audio/`. They are cut into slices, cross-faded and layered at slightly different speeds so the loop does not feel repetitive. If they fail to load, a synthesised sound is used instead.
+
+### Sound changes with time and weather
+Relative to today's sunrise/sunset: dawn chorus → busy morning → quiet noon → lively afternoon (koel) → evening (birds fade, crickets begin) → night crickets → quieter small hours. Weather changes it too: rain / thunderstorm / fog / snow mute the birds and add rain, thunder or wind (wind follows the real wind speed). The "Now playing" tag text follows the same states (edit them in `CONFIG.sounds`).

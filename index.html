@@ -552,7 +552,17 @@ const CONFIG = {
   showSoundTag: true,         // "Now playing" tag showing which nature sound you are playing
   sounds: {                   // text shown for the sound you play live (day / night switch automatically at sunrise / sunset)
     day:   { label: "Morning nature sounds", text: "Birds chirping · चिड़ियों की चहचहाहट", icon: "fa-dove" },
-    night: { label: "Night nature sounds",   text: "Crickets · झींगुर की आवाज़",           icon: "fa-moon" }
+    night: { label: "Night nature sounds",   text: "Crickets · झींगुर की आवाज़",           icon: "fa-moon" },
+    // the built-in sound also changes with the time of day and the weather; these are the tags it shows
+    dawn:      { label: "Dawn chorus",            text: "Birds at sunrise · सुबह की चहचहाहट",     icon: "fa-dove" },
+    morning:   { label: "Morning nature sounds",  text: "Birds chirping · चिड़ियों की चहचहाहट",   icon: "fa-dove" },
+    noon:      { label: "Noon calm",              text: "Soft breeze · दोपहर की शांति",            icon: "fa-wind" },
+    afternoon: { label: "Afternoon nature sounds",text: "Birds & koel · कोयल की आवाज़",            icon: "fa-dove" },
+    evening:   { label: "Evening nature sounds",  text: "Birds settle, crickets begin · शाम की आवाज़", icon: "fa-cloud-sun" },
+    rain:      { label: "Rain sounds",            text: "Rainfall · बारिश की आवाज़",               icon: "fa-cloud-rain" },
+    storm:     { label: "Thunderstorm sounds",    text: "Rain & thunder · बारिश और गरज",           icon: "fa-cloud-bolt" },
+    fog:       { label: "Misty calm",             text: "Soft breeze · हल्की हवा",                 icon: "fa-smog" },
+    snow:      { label: "Snowfall calm",          text: "Quiet wind · शांत हवा",                   icon: "fa-snowflake" }
   },
   fontScale: 1,               // 1 = normal, 1.2 = 20% bigger text, 0.85 = smaller
   width: 780,                 // overlay width in px (at 1920x1080)
@@ -1007,7 +1017,40 @@ function isNightNow(d){
   if (r !== null && s !== null) return curMin < r || curMin >= s;
   return curHour < 6 || curHour >= 18;
 }
-const soundFor = day => (CONFIG.sounds || {})[day ? "day" : "night"] || null;
+let curSoundKey = null, lastCode = 0;
+const soundFor = day => { const S = CONFIG.sounds || {}; return S[curSoundKey] || S[day ? "day" : "night"] || null; };
+
+/* What the built-in sound should sound like right now: depends on the time (relative to today's sunrise / sunset) and the weather. */
+function soundMix(){
+  const d = state.data, day = !isNightNow(d), fx = describe(lastCode, day).fx, amt = describe(lastCode, day).amt;
+  const has = c => fx.includes(c);
+  const forced = FORCE_SCENE === "night" || FORCE_SCENE === "day";
+  const r = (!forced && d && minOf(d.sunrise)) || 360, s = (!forced && d && minOf(d.sunset)) || 1080;
+  const t = forced ? (FORCE_SCENE === "day" ? 600 : 1380) : curMin;
+  const lerp = k => { k.sort((a, b) => a[0] - b[0]);
+    if (t <= k[0][0]) return k[0][1];
+    for (let i = 1; i < k.length; i++) if (t <= k[i][0]){ const a = k[i-1], b = k[i]; return a[1] + (b[1] - a[1]) * (t - a[0]) / Math.max(1, b[0] - a[0]); }
+    return k[k.length-1][1]; };
+  // birds: silent before dawn → dawn chorus → busy morning → quiet noon → lively afternoon → fade at dusk
+  let b = lerp([[0,0],[r-50,0],[r-10,.5],[r+20,1],[r+100,1],[r+160,.8],[660,.8],[720,.4],[900,.4],[960,.6],[s-90,.6],[s-40,.9],[s+25,0],[1440,0]]);
+  // crickets (jhingur): start at dusk, loud at night, quieter in the small hours, gone by sunrise
+  let c = lerp([[0,.55],[r-30,.5],[r+10,0],[s-25,0],[s+45,1],[1380,1],[1440,.55]]);
+  const wu = CONFIG.windUnit, kmh = d ? d.wind * (wu === "ms" ? 3.6 : wu === "mph" ? 1.609 : 1) : 8;
+  let w = 0.05 + Math.min(0.2, kmh / 110);
+  const rain = has("r") ? Math.min(2, amt || 1) : 0, snow = has("n"), fog = has("f"), thunder = has("t");
+  b *= Math.max(0, 1 - rain * 0.9); c *= Math.max(0, 1 - rain * 1.2);
+  if (snow){ b *= 0.2; c = 0; w += 0.1; }
+  if (fog){ b *= 0.75; w += 0.03; }
+  if (has("d")) b *= 0.85;
+  let key;
+  if (thunder) key = "storm"; else if (rain > 0.2) key = "rain"; else if (snow) key = "snow";
+  else if (fog) key = "fog";
+  else if (t >= s + 30 || t < r - 40) key = "night";
+  else if (t < r + 90) key = "dawn"; else if (t < 660) key = "morning"; else if (t < 900) key = "noon";
+  else if (t < s - 60) key = "afternoon"; else key = "evening";
+  NatureAudio.set({ b, c, w, rain, thunder, koel: 1 + (1 - Math.min(1, b)) * 2.5 });
+  const changed = key !== curSoundKey; curSoundKey = key; return changed;
+}
 function showSound(day){
   const el = $("nowplay"), s = soundFor(day);
   if (!CONFIG.showSoundTag || !s){ el.hidden = true; return; }
@@ -1021,6 +1064,7 @@ onMinute = () => {
   const n = isNightNow(state.data);
   if (lastNight !== null && n !== lastNight){ if (state.data) render(state.data); else scene(0, !n); }
   lastNight = n;
+  if (soundMix()) showSound(!n);
 };
 
 /* count-up animation for numbers: <el data-count="12.3" data-dec="1"> */
@@ -1281,7 +1325,7 @@ const NatureAudio = (() => {
   const enabled = q.get("sound") !== null ? q.get("sound") !== "0" : CONFIG.natureSound;
   const vol = Math.min(1, Math.max(0, q.get("vol") !== null && !isNaN(+q.get("vol")) ? +q.get("vol") : CONFIG.soundVolume));
   let ctx = null, master, G = {}, bufW, bufB, timer = 0, events = 0, btn = null;
-  const mode = { day:false, night:false, rain:0, thunder:false };
+  const mode = { b:0, c:0, w:0.06, rain:0, thunder:false, koel:1 };
   const nxt = { bird:0, thun:0 };
   const crickets = [];
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -1434,20 +1478,20 @@ const NatureAudio = (() => {
   function tick(){
     if (!ctx || ctx.state !== "running") return;
     const now = ctx.currentTime, ahead = now + 0.9;
-    if (mode.day && mode.rain < 0.8){
+    if (mode.b > 0.05){
       if (S.birds){
         if (layers.birds < now) layers.birds = now;
         while (layers.birds < ahead) layers.birds += play("birds", layers.birds, 1, 40, 5, G.bird, 0, 1) - 5;
-        if (S.koel){
+        if (S.koel && mode.b > 0.3){
           if (layers.koel < now) layers.koel = now + rnd(8, 25);
-          while (layers.koel < ahead){ play("koel", layers.koel, rnd(.95, 1.05), rnd(6, 12), .6, G.bird, rnd(-.7, .7), .55); layers.koel += rnd(35, 90); }
+          while (layers.koel < ahead){ play("koel", layers.koel, rnd(.95, 1.05), rnd(6, 12), .6, G.bird, rnd(-.7, .7), .55); layers.koel += rnd(35, 90) * mode.koel; }
         }
       } else {
         if (nxt.bird < now) nxt.bird = now + rnd(0.1, 0.8);
         while (nxt.bird < ahead){ phrase(nxt.bird); nxt.bird += Math.random() < .2 ? rnd(4, 8) : rnd(0.7, 3.4); }
       }
     }
-    if (mode.night && !mode.rain){
+    if (mode.c > 0.05){
       if (S.cric){
         for (const l of layers.cric){
           if (l.n < now) l.n = now + rnd(0, 2);
@@ -1467,9 +1511,9 @@ const NatureAudio = (() => {
   function levels(){
     if (!ctx) return;
     const T = (n, v) => G[n].gain.setTargetAtTime(v, ctx.currentTime, 1.6);
-    T("bird", mode.day ? Math.max(0.15, 0.9 - mode.rain * 0.8) : 0);
-    T("cric", mode.night && !mode.rain ? 0.7 : 0);
-    T("wind", mode.day ? 0.07 : 0.05);
+    T("bird", mode.b * 0.9);
+    T("cric", mode.c * 0.7);
+    T("wind", mode.w);
     T("rain", mode.rain ? Math.min(1, 0.3 + mode.rain * 0.25) * 0.7 : 0);
     T("thun", mode.thunder ? 1 : 0);
   }
@@ -1498,8 +1542,8 @@ const NatureAudio = (() => {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) resume(); });
 
   return {
-    set(day, rain, thunder){
-      mode.day = day; mode.night = !day; mode.rain = rain || 0; mode.thunder = !!thunder;
+    set(m){
+      Object.assign(mode, m);
       levels(); tick();
     },
     init,
@@ -1535,6 +1579,7 @@ function render(d){
 
 /* Day / night scene: sky colours, background effects and the sound tag. Safe to call repeatedly. */
 function scene(code, day){
+  lastCode = code;
   const w = describe(code, day);
   const sig = [w.fx, w.sky, w.amt, day].join("|");
   if (sig === lastSig) return;          // nothing changed → don't rebuild anything
@@ -1551,8 +1596,7 @@ function scene(code, day){
   FX.set(has("r") ? "rain" : has("n") ? "snow" : has("s") ? (day ? "day" : "stars") : (day && f === "cd") ? "day" : "none", w.amt || 1);
   setLightning(has("t"));
   Sky.set(["clear-day","clear-night","cloud"].includes(w.sky), !day);
-  showSound(day);
-  NatureAudio.set(day, has("r") ? Math.min(2, w.amt || 1) : 0, has("t"));
+  soundMix(); showSound(day);
 }
 NatureAudio.init();
 
