@@ -46,6 +46,10 @@ Real recordings from Wikimedia Commons, used under Creative Commons Attribution-
 - "Birdsong morning 01" by Matutinho — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Birdsong_morning_01.ogg
 - "Asian Koel warbles" by Jappalang — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Asian_Koel_warbles.ogg
 - "Field cricket Gryllus pennsylvanicus" by Thatcher — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Field_cricket_Gryllus_pennsylvanicus.ogg
+- "Rain (1)" by ezwa — Public domain — https://commons.wikimedia.org/wiki/File:Rain_(1).ogg
+- "Lluvia y truenos desde la ventana 01" by Luis Alvaz — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Lluvia_y_truenos_desde_la_ventana_01.mp3
+- "Thunder 01" by Amuzujoe — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Thunder_01.ogg
+- "Cicada WG" by L. Shyamal — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Cicada_WG.ogg
 
 The files are in `audio/`. They are cut into slices, cross-faded and layered at slightly different speeds so the loop does not feel repetitive. If they fail to load, a synthesised sound is used instead.
 
