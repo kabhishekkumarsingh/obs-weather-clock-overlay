@@ -547,6 +547,8 @@ const CONFIG = {
   ],
   cardBorder: false,          // thin outline + moving shine around the card
   bgEffectsOpacity: 0.55,     // 0–1: how strong the background animations are (stars, clouds, rain, fireflies…)
+  natureSound: true,          // built-in nature sound: birds by day, crickets (jhingur) at night, rain/thunder in bad weather. Set false if you play your own audio. URL: ?sound=0
+  soundVolume: 0.6,           // 0–1 master volume of the built-in sound. URL: ?vol=0.4
   showSoundTag: true,         // "Now playing" tag showing which nature sound you are playing
   sounds: {                   // text shown for the sound you play live (day / night switch automatically at sunrise / sunset)
     day:   { label: "Morning nature sounds", text: "Birds chirping · चिड़ियों की चहचहाहट", icon: "fa-dove" },
@@ -1270,6 +1272,170 @@ function tweenTemp(to){
   };
   tweenRaf = requestAnimationFrame(f);
 }
+/* =====================================================================
+   NATURE SOUND — synthesised live with Web Audio (no audio files).
+   Day: birds · Night: crickets · Rain / thunder follow the weather.
+   ===================================================================== */
+const NatureAudio = (() => {
+  const q = new URLSearchParams(location.search);
+  const enabled = q.get("sound") !== null ? q.get("sound") !== "0" : CONFIG.natureSound;
+  const vol = Math.min(1, Math.max(0, q.get("vol") !== null && !isNaN(+q.get("vol")) ? +q.get("vol") : CONFIG.soundVolume));
+  let ctx = null, master, G = {}, bufW, bufB, timer = 0, events = 0, btn = null;
+  const mode = { day:false, night:false, rain:0, thunder:false };
+  const nxt = { bird:0, thun:0 };
+  const crickets = [];
+  const rnd = (a, b) => a + Math.random() * (b - a);
+
+  function noise(brown){
+    const len = ctx.sampleRate * 3, b = ctx.createBuffer(1, len, ctx.sampleRate), d = b.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++){
+      const w = Math.random() * 2 - 1;
+      if (brown){ last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } else d[i] = w;
+    }
+    return b;
+  }
+  const loop = buf => { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; return s; };
+
+  function build(){
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    ctx = new AC();
+    master = ctx.createGain(); master.gain.value = vol;
+    const comp = ctx.createDynamicsCompressor();
+    master.connect(comp); comp.connect(ctx.destination);
+    ["bird","cric","wind","rain","thun"].forEach(n => { const x = ctx.createGain(); x.gain.value = 0; x.connect(master); G[n] = x; });
+    bufW = noise(false); bufB = noise(true);
+    // breeze: brown noise, low-passed, slowly swelling
+    const wind = loop(bufB), wl = ctx.createBiquadFilter(), wm = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain();
+    wl.type = "lowpass"; wl.frequency.value = 420; wm.gain.value = 0.65;
+    lfo.frequency.value = 0.08; lg.gain.value = 0.3; lfo.connect(lg); lg.connect(wm.gain);
+    wind.connect(wl); wl.connect(wm); wm.connect(G.wind); wind.start(); lfo.start();
+    // rain: white noise, band-limited
+    const rain = loop(bufW), hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter();
+    hp.type = "highpass"; hp.frequency.value = 1100; lp.type = "lowpass"; lp.frequency.value = 7500;
+    rain.connect(hp); hp.connect(lp); lp.connect(G.rain); rain.start(0, 1);
+    for (let i = 0; i < 7; i++) crickets.push({ f: rnd(4300, 5300), t: 0, per: rnd(0.55, 0.95), pan: rnd(-0.8, 0.8) });
+    return true;
+  }
+
+  function pan(p){
+    if (!ctx.createStereoPanner) return null;
+    const x = ctx.createStereoPanner(); x.pan.value = p; return x;
+  }
+  // one bird note: gliding sine + soft 2nd harmonic
+  function note(t, f1, f2, dur, v, p, dest){
+    const env = ctx.createGain(), o = ctx.createOscillator(), o2 = ctx.createOscillator(), h = ctx.createGain();
+    o.type = "sine"; o2.type = "sine"; h.gain.value = 0.22;
+    o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(Math.max(60, f2), t + dur);
+    o2.frequency.setValueAtTime(f1 * 2, t); o2.frequency.exponentialRampToValueAtTime(Math.max(120, f2 * 2), t + dur);
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(v, t + Math.min(0.012, dur / 3));
+    env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(env); o2.connect(h); h.connect(env);
+    const pn = pan(p); if (pn){ env.connect(pn); pn.connect(dest); } else env.connect(dest);
+    o.start(t); o2.start(t); o.stop(t + dur + 0.02); o2.stop(t + dur + 0.02);
+    events++;
+  }
+  function phrase(t){
+    const p = rnd(-0.85, 0.85), kind = Math.random(), f0 = rnd(2300, 4300), d = G.bird;
+    if (kind < 0.4){                                   // "tweet-tweet-tweet"
+      const n = 2 + (Math.random() * 4 | 0), gap = rnd(0.1, 0.17);
+      for (let i = 0; i < n; i++) note(t + i * gap, f0, f0 * rnd(1.15, 1.45), 0.08, rnd(0.18, 0.3), p, d);
+    } else if (kind < 0.7){                            // rising whistle with a dip
+      note(t, f0 * 0.65, f0 * 0.95, 0.28, 0.26, p, d);
+      note(t + 0.3, f0 * 0.95, f0 * 0.7, 0.22, 0.22, p, d);
+    } else {                                           // fast trill
+      const n = 8 + (Math.random() * 7 | 0);
+      for (let i = 0; i < n; i++) note(t + i * 0.042, f0 * (i % 2 ? 1.12 : 1), f0 * (i % 2 ? 1 : 1.12), 0.035, 0.16, p, d);
+    }
+  }
+  function chirp(c, t){
+    const n = 3 + (Math.random() * 3 | 0), pn = pan(c.pan);
+    for (let i = 0; i < n; i++){
+      const s = t + i * 0.045, o = ctx.createOscillator(), e = ctx.createGain();
+      o.type = "sine"; o.frequency.value = c.f;
+      e.gain.setValueAtTime(0.0001, s);
+      e.gain.linearRampToValueAtTime(0.16, s + 0.006);
+      e.gain.linearRampToValueAtTime(0.0001, s + 0.024);
+      o.connect(e); if (pn){ e.connect(pn); pn.connect(G.cric); } else e.connect(G.cric);
+      o.start(s); o.stop(s + 0.03);
+    }
+    events++;
+  }
+  function rumble(t){
+    const s = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), e = ctx.createGain();
+    s.buffer = bufB; lp.type = "lowpass"; lp.frequency.value = rnd(110, 230);
+    const dur = rnd(2.5, 4.5);
+    e.gain.setValueAtTime(0.0001, t); e.gain.linearRampToValueAtTime(rnd(1.2, 2.2), t + 0.25);
+    e.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(lp); lp.connect(e); e.connect(G.thun);
+    s.start(t, rnd(0, 1.5), dur + 0.1); events++;
+  }
+
+  function tick(){
+    if (!ctx || ctx.state !== "running") return;
+    const now = ctx.currentTime, ahead = now + 0.9;
+    if (mode.day && mode.rain < 0.8){
+      if (nxt.bird < now) nxt.bird = now + rnd(0.1, 0.8);
+      while (nxt.bird < ahead){ phrase(nxt.bird); nxt.bird += rnd(0.5, 2.8); }
+    }
+    if (mode.night && !mode.rain){
+      for (const c of crickets){
+        if (c.t < now) c.t = now + rnd(0, c.per);
+        while (c.t < ahead){ chirp(c, c.t); c.t += c.per * rnd(0.9, 1.1); }
+      }
+    }
+    if (mode.thunder){
+      if (nxt.thun < now) nxt.thun = now + rnd(1, 6);
+      while (nxt.thun < ahead){ rumble(nxt.thun); nxt.thun += rnd(7, 18); }
+    }
+  }
+
+  function levels(){
+    if (!ctx) return;
+    const T = (n, v) => G[n].gain.setTargetAtTime(v, ctx.currentTime, 1.6);
+    T("bird", mode.day ? Math.max(0.15, 0.9 - mode.rain * 0.8) : 0);
+    T("cric", mode.night && !mode.rain ? 0.7 : 0);
+    T("wind", mode.day ? 0.35 : 0.28);
+    T("rain", mode.rain ? Math.min(1, 0.3 + mode.rain * 0.25) * 0.7 : 0);
+    T("thun", mode.thunder ? 1 : 0);
+  }
+
+  function setBtn(){
+    if (!btn) return;
+    btn.style.display = ctx && ctx.state === "running" ? "none" : "";
+  }
+  function resume(){
+    if (!ctx) return;
+    ctx.resume().then(() => { setBtn(); tick(); }).catch(() => {});
+  }
+  function init(){
+    if (!enabled) return;
+    try{ if (!build()) return; }catch(e){ return; }
+    btn = document.createElement("button");
+    btn.type = "button"; btn.textContent = "🔊 Tap for nature sound";
+    btn.style.cssText = "position:fixed;right:12px;bottom:12px;z-index:60;padding:9px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.35);background:rgba(10,18,46,.72);color:#fff;font:600 13px Poppins,system-ui,sans-serif;cursor:pointer;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)";
+    btn.addEventListener("click", resume);
+    document.body.appendChild(btn);
+    ["pointerdown","keydown","touchstart"].forEach(ev => addEventListener(ev, resume, { passive:true }));
+    ctx.onstatechange = setBtn;
+    timer = setInterval(tick, 300);
+    levels(); resume(); setBtn();
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) resume(); });
+
+  return {
+    set(day, rain, thunder){
+      mode.day = day; mode.night = !day; mode.rain = rain || 0; mode.thunder = !!thunder;
+      levels(); tick();
+    },
+    init,
+    info: () => ({ enabled, state: ctx && ctx.state, events, mode:{ ...mode } })
+  };
+})();
+window.NatureAudio = NatureAudio;
+
 let lastSig = "";
 function render(d){
   ov.classList.remove("loading");
@@ -1314,7 +1480,9 @@ function scene(code, day){
   setLightning(has("t"));
   Sky.set(["clear-day","clear-night","cloud"].includes(w.sky), !day);
   showSound(day);
+  NatureAudio.set(day, has("r") ? Math.min(2, w.amt || 1) : 0, has("t"));
 }
+NatureAudio.init();
 
 /* =====================================================================
    DATA FETCHING — Open-Meteo (no API key)
