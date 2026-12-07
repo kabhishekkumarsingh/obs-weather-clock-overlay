@@ -1450,7 +1450,7 @@ const NatureAudio = (() => {
   }
   /* ---- real recordings (audio/*.ogg, CC BY-SA, see README). If they fail to load, the synthesised sound above is used. ---- */
   const S = {};
-  const SRC = { birds:"audio/birds-morning.ogg", koel:"audio/koel.ogg", cric:"audio/crickets.ogg", rain:"audio/rain.ogg", storm:"audio/storm.mp3", thunder:"audio/thunder.ogg", cicada:"audio/cicada.ogg" };
+  const SRC = { birds:"audio/birds-morning.ogg", cric:"audio/crickets.ogg", rain:"audio/rain.ogg", storm:"audio/storm.mp3", thunder:"audio/thunder.ogg" };   // koel and cicada clips are off: short and repetitive
   const layers = { birds:0, koel:0, rain:0, storm:0, thun:0, cic:0, cric:[{n:0,rate:1,pan:0}] };
   function loadSamples(){
     Object.keys(SRC).forEach(k => {
@@ -1495,7 +1495,7 @@ const NatureAudio = (() => {
     if (mode.b > 0.05){
       if (S.birds){
         if (layers.birds < now) layers.birds = now;
-        while (layers.birds < ahead) layers.birds += play("birds", layers.birds, 1, 40, 5, G.bird, 0, 1) - 5;
+        while (layers.birds < ahead) layers.birds += play("birds", layers.birds, 1, 180, .4, G.bird, 0, 1) - .4;
         if (S.koel && mode.b > 0.3){
           if (layers.koel < now) layers.koel = now + rnd(8, 25);
           while (layers.koel < ahead){ play("koel", layers.koel, rnd(.95, 1.05), rnd(6, 12), .6, G.bird, rnd(-.7, .7), .55); layers.koel += rnd(35, 90) * mode.koel; }
