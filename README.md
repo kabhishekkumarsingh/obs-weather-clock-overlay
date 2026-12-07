@@ -55,3 +55,6 @@ The files are in `audio/`. They are cut into slices, cross-faded and layered at 
 
 ### Sound changes with time and weather
 Relative to today's sunrise/sunset: dawn chorus → busy morning → quiet noon → lively afternoon (koel) → evening (birds fade, crickets begin) → night crickets → quieter small hours. Weather changes it too: rain / thunderstorm / fog / snow mute the birds and add rain, thunder or wind (wind follows the real wind speed). The "Now playing" tag text follows the same states (edit them in `CONFIG.sounds`).
+
+### Other cities and local time
+`?city=New%20York` shows that city's weather and its **own local time**, sunrise/sunset, day/night scene and sound. Force a timezone with `?tz=Europe/Moscow`.
