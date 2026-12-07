@@ -1450,7 +1450,7 @@ const NatureAudio = (() => {
   }
   /* ---- real recordings (audio/*.ogg, CC BY-SA, see README). If they fail to load, the synthesised sound above is used. ---- */
   const S = {};
-  const SRC = { birds:"audio/birds-morning.ogg", cric:"audio/crickets.ogg", rain:"audio/rain.ogg", storm:"audio/storm.mp3", thunder:"audio/thunder.ogg" };   // koel and cicada clips are off: short and repetitive
+  const SRC = { birds:"audio/birds-garden.ogg", cric:"audio/crickets.ogg", rain:"audio/rain.ogg", storm:"audio/storm.mp3", thunder:"audio/thunder.ogg" };   // koel and cicada clips are off: short and repetitive
   const layers = { birds:0, koel:0, rain:0, storm:0, thun:0, cic:0, cric:[{n:0,rate:1,pan:0}] };
   function loadSamples(){
     Object.keys(SRC).forEach(k => {
